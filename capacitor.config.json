@@ -1,0 +1,7 @@
+{
+  "appId": "com.strikezone.game",
+  "appName": "Strike Zone",
+  "webDir": "www",
+  "backgroundColor": "#0b0d12",
+  "android": { "allowMixedContent": false }
+}
