@@ -64,10 +64,10 @@ function surfaceAt(p) {
 function eyeH(p) { return p.crouch ? EYEC : EYE; }
 function eyePos(p) { return [p.x, p.y + p.eye, p.z]; }
 function curWid(p) {
-  if (p.cur === 'primary') return p.slots.primary;
-  if (p.cur === 'secondary') return p.slots.secondary;
-  if (p.cur === 'knife') return p.slots.knife;
-  return null;
+  if (p.cur === 'gren' || p.cur === 'c4') return null;
+  let id = p.cur === 'knife' ? p.slots.knife : p.slots[p.cur];
+  if (!id) id = p.slots.primary || p.slots.secondary || p.slots.knife || 'knife'; // пустой слот — не оставляем руки пустыми
+  return id;
 }
 function curW(p) { const id = curWid(p); return id ? WEAPONS[id] : null; }
 function skinOf(p, wid) {
@@ -733,11 +733,14 @@ function updateBomb(dt) {
   }
 }
 function updateUse(p, dt) {
+  p.airT = p.onGround ? 0 : (p.airT || 0) + dt;
   const b = GM.bomb; if (!b || GM.mode !== 'bomb' || GM.phase !== 'live') { p.plantP = p.defP = 0; return; }
   const moving = Math.hypot(p.vx, p.vz) > 0.6;
   if (p.team === 'T' && p.hasBomb && p.alive) {
-    if (p.useHold && inSite(p) && !moving && p.onGround && b.state === 'carried') {
-      p.plantP += dt;
+    const okPlant = p.useHold && inSite(p) && Math.hypot(p.vx, p.vz) < 1.6 && (p.onGround || (p.airT || 0) < 0.25) && b.state === 'carried';
+    if (okPlant) p.plantGrace = 0.3; else p.plantGrace = (p.plantGrace || 0) - dt;
+    if (okPlant || (p.useHold && p.plantGrace > 0 && p.plantP > 0)) {
+      if (okPlant) p.plantP += dt;
       if (p === GM.me && Math.floor(p.plantP * 6) !== Math.floor((p.plantP - dt) * 6)) SND.tick();
       if (p.plantP >= PLANT_TIME) {
         p.hasBomb = false; p.plantP = 0;
@@ -776,7 +779,7 @@ function controlMe(p, dt) {
   let wx = f[0] * my + r[0] * mx, wz = f[1] * my + r[1] * mx;
   let speed = 5.0 * (w ? w.spd : 1) * (p.crouch ? 0.5 : 1) * (ml > 0 ? Math.max(0.35, Math.min(1, ml)) : 1);
   if (GM.zoom > 0) speed *= 0.6;
-  if (p.plantP > 0 || p.defP > 0) speed = 0;
+  if (p.plantP > 0 || p.defP > 0) { speed = 0; p.vx = p.vz = 0; }
   if (frozen) { wx = wz = 0; }
   if (INP.crouchP) { setCrouch(p, !p.crouch); }
   stepBody(p, dt, wx, wz, speed, INP.jumpP && !frozen);

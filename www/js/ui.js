@@ -425,6 +425,8 @@ const UI = {
     hold('bPause', () => this.pause(true));
     hold('bBoard', () => { this.boardOn = true; this.show('board', true); }, () => { this.boardOn = false; this.show('board', false); });
     // клавиатура и мышь (для проверки на ПК)
+    ['touchstart', 'pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { SND.init(); SND.wake(); }, { passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) SND.wake(); });
     window.addEventListener('keydown', e => {
       if (GM.state !== 'play' || e.target.tagName === 'INPUT') return;
       keys[e.code] = true; upd();

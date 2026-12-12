@@ -34,7 +34,10 @@ const SND = {
     } else if (L.setPosition) { L.setPosition(x, y, z); L.setOrientation(f[0], f[1], f[2], 0, 1, 0); }
   },
   // выход звука: 2D (pos=null) или 3D
+  _busy() { const t = performance.now(); const q = this._q || (this._q = []); while (q.length && t - q[0] > 250) q.shift(); if (q.length > 22) return true; q.push(t); return false; },
+  wake() { const c = this.ctx; if (c && c.state !== 'running') { try { c.resume(); } catch (e) {} } },
   _out(pos, vol, wet) {
+    this.wake();
     const c = this.ctx, g = c.createGain(); g.gain.value = vol === undefined ? 1 : vol;
     if (pos) {
       const p = c.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.maxDistance = 200; p.rolloffFactor = 1.25;
@@ -63,6 +66,7 @@ const SND = {
   shot(type, vol, pos, pitch) {
     if (!this.ctx) return;
     vol = vol === undefined ? 1 : vol; if (vol < 0.02) return;
+    if (pos && this._busy()) return;
     const k = pitch || 1, o = this._out(pos, Math.min(1.2, vol), type === 'sniper' || type === 'rifle' || type === 'lmg' || type === 'shotgun' ? 0.7 : 0.4);
     switch (type) {
       case 'pistol': this._n(o, 0.035, 9000 * k, 2500, 0.9, 'highpass'); this._n(o, 0.16, 4500 * k, 500, 0.6); this._t(o, 190 * k, 0.1, 0.35, 'triangle', 55); break;
@@ -89,6 +93,7 @@ const SND = {
   // универсальный воспроизведитель событий
   play(name, pos, vol) {
     if (!this.ctx) return;
+    if (name !== 'plant' && name !== 'bomb' && name !== 'defuse' && name !== 'boom' && name !== 'beep' && this._busy()) return;
     vol = vol === undefined ? 1 : vol; const R = Math.random;
     switch (name) {
       case 'magout': { const o = this._out(pos, vol, 0.2); this._n(o, 0.05, 2500, 900, 0.3, 'bandpass', 2); this._t(o, 520, 0.05, 0.14, 'square', 260); this._n(o, 0.08, 800, 300, 0.2, 'lowpass', 1, 0.08); break; }

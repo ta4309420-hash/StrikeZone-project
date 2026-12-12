@@ -247,6 +247,10 @@ function drawHuman(p, vp) {
     limb(ab, SR, rh, 0.3, 0.3, [-1, -0.4, -0.3], 0.1, 0.085, slv, slv, gl, [0.075, 0.09, 0.09]);
     limb(ab, SL, lh, 0.3, 0.3, [1, -0.4, -0.3], 0.1, 0.085, slv, slv, gl, [0.075, 0.09, 0.09]);
     drawWeapon(gb, w, skinOf(p, w.id), GM.time, p.muzzleT > 0 && p.alive, { rel: reloadK, kick: p.vmKick, mag: p.reloading ? (1 - p.reloadT / w.reload) : -1 });
+  } else {
+    rh = [-0.24, -0.4, 0.12]; lh = [0.24, -0.4, 0.12];
+    limb(ab, SR, rh, 0.3, 0.3, [-1, -0.3, -0.3], 0.1, 0.085, slv, slv, gl, [0.075, 0.09, 0.09]);
+    limb(ab, SL, lh, 0.3, 0.3, [1, -0.3, -0.3], 0.1, 0.085, slv, slv, gl, [0.075, 0.09, 0.09]);
   }
   if (p.alive && vp && p.team === vp.team && p !== vp) {
     R.cubeAt(M4.T(p.x, p.y + hipY + 1.15, p.z), 0, 0, 0, 0.16, 0.16, 0.16, [0.3, 0.7, 1], 0.6, GM.time * 2, 0.6, 0.95, 1);
