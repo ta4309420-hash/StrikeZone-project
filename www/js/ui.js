@@ -37,23 +37,28 @@ const UI = {
     body.innerHTML = `<div class="grow col" style="justify-content:flex-end"><div class="statline"><span>Матчи: ${st.matches}</span><span>Победы: ${st.wins}</span><span>Убийства: ${st.kills}</span><span>K/D: ${kd}</span><span>В голову: ${st.hs}</span></div>
       <div style="font-weight:800;font-size:1.1rem">${esc(WEAPONS[this.prevWid].name)} <span class="tc-${this.prevSkin.rarity}" style="font-size:.85rem">${esc(this.prevSkin.name)}</span></div></div>
       <div class="panel col" style="width:27rem">
-        <div class="modes">
-          <div class="mode ${this.mode === 'tdm' ? 'on' : ''}" data-m="tdm"><h3>Командный бой</h3><p>5 на 5. До ${TDM_KILLS} убийств, мгновенный респавн, оружие из вашего набора.</p></div>
-          <div class="mode ${this.mode === 'bomb' ? 'on' : ''}" data-m="bomb"><h3>Закладка бомбы</h3><p>Раунды, экономика, покупка оружия. Террористы ставят C4 на A или B, спецназ обезвреживает. До ${WIN_ROUNDS} побед.</p></div>
-        </div>
+        <div class="modes">${MODES.map(m => `<div class="mode ${this.mode === m.id ? 'on' : ''}" data-m="${m.id}"><h3>${m.ico} ${m.short}</h3></div>`).join('')}</div>
+        <div class="mdesc">${esc(modeInfo(this.mode).desc)}</div>
         <div class="sides"><button data-s="CT" class="${this.side === 'CT' ? 'on' : ''}">Спецназ</button><button data-s="rand" class="${this.side === 'rand' ? 'on' : ''}">Случайно</button><button data-s="T" class="t ${this.side === 'T' ? 'on' : ''}">Террористы</button></div>
-        <div class="statline">Карта: «Двор» (2 этажа) · Сложность ботов: ${['Лёгкая', 'Нормальная', 'Сложная'][SAVE.d.settings.diff | 0]}</div>
-        <div class="statline">Набор для командного боя: ${esc(WEAPONS[SAVE.d.loadout.primary].name)}, ${esc(WEAPONS[SAVE.d.loadout.secondary].name)}, ${esc(WEAPONS[SAVE.d.loadout.knife].name)} (меняется в «Инвентаре»)</div>
+        <div style="font-weight:700;font-size:.85rem;opacity:.8">Карта</div>
+        <div class="maps">${mapsFor(mapModeOf(this.mode)).map(m => `<button data-map="${m.id}" class="${this.curMap() === m.id ? 'on' : ''}">${esc(m.name)}</button>`).join('')}</div>
+        <div class="mapdesc">${esc((MAPDEFS.find(m => m.id === this.curMap()) || {}).desc || '')} · Боты: ${['лёгкие', 'нормальные', 'сложные', 'эксперты'][SAVE.d.settings.diff | 0]}</div>
+        <div class="statline">Набор: ${esc(WEAPONS[SAVE.d.loadout.primary].name)}, ${esc(WEAPONS[SAVE.d.loadout.secondary].name)}, ${esc(WEAPONS[SAVE.d.loadout.knife].name)} (меняется в «Инвентаре»)</div>
         <div style="flex:1"></div>
         <button class="big" id="playBtn">В БОЙ</button>
       </div>`;
     body.querySelectorAll('.mode').forEach(e => e.onclick = () => { this.mode = e.dataset.m; SND.click(); this.setTab('play'); });
     body.querySelectorAll('.sides button').forEach(e => e.onclick = () => { this.side = e.dataset.s; SAVE.d.settings.side = this.side; SAVE.save(); SND.click(); this.setTab('play'); });
+    body.querySelectorAll('[data-map]').forEach(e => e.onclick = () => { SAVE.d.settings.maps = SAVE.d.settings.maps || {}; SAVE.d.settings.maps[this.mode === 'snow' ? 'snow' : mapModeOf(this.mode)] = e.dataset.map; SAVE.save(); SND.click(); this.setTab('play'); });
     $('playBtn').onclick = () => { SND.init(); this.startGame(); };
   },
+  curMap() {
+    const mm = mapModeOf(this.mode), key = this.mode === 'snow' ? 'snow' : mm, ms = SAVE.d.settings.maps || {}, list = mapsFor(mm);
+    return list.find(m => m.id === ms[key]) ? ms[key] : (this.mode === 'snow' ? 'snowtown' : list[0].id);
+  },
   startGame() {
-    this.show('menu', false); this.show('hud', true);
-    startMatch(this.mode, this.side);
+    this.show('menu', false); this.show('hud', true); MUSIC.stop();
+    startMatch(this.mode, this.side, this.curMap());
   },
   // ---------- ИНВЕНТАРЬ ----------
   ownedSkins(wid) {
@@ -64,7 +69,7 @@ const UI = {
   },
   tabInv(body) {
     const cat = CAT.find(c => c.id === this.invCat || c[0] === this.invCat);
-    const list = WLIST.filter(w => !cat[2] || cat[2].indexOf(w.type) >= 0);
+    const list = WLIST.filter(w => !w.hidden && (!cat[2] || cat[2].indexOf(w.type) >= 0));
     const w = WEAPONS[this.invW], eq = SAVE.skinFor(w.id), sel = this.prevSkin && this.prevSkin.wid === w.id ? this.prevSkin : eq;
     const owned = this.ownedSkins(w.id);
     const slot = w.type === 'knife' ? 'knife' : w.type === 'pistol' ? 'secondary' : 'primary';
@@ -151,20 +156,35 @@ const UI = {
     body.innerHTML = `<div class="panel grow">
       <label class="set">Ник <input type="text" id="sNick" maxlength="14" value="${esc(SAVE.d.nick)}"></label>
       <label class="set">Чувствительность <input type="range" id="sSens" min="0.3" max="2.5" step="0.05" value="${S.sens}"></label>
+      <label class="set">Музыка в лобби <input type="range" id="sMus" min="0" max="1" step="0.05" value="${S.music === undefined ? 0.6 : S.music}"></label>
       <label class="set">Громкость <input type="range" id="sVol" min="0" max="1" step="0.05" value="${S.vol}"></label>
       <label class="set">Угол обзора (FOV) <input type="range" id="sFov" min="60" max="100" step="1" value="${S.fov}"></label>
-      <label class="set">Качество графики <select id="sGfx"><option value="0.5">Низкое</option><option value="0.7">Среднее</option><option value="0.85">Высокое</option><option value="1">Ультра</option></select></label>
-      <label class="set">Сложность ботов <select id="sDiff"><option value="0">Лёгкая</option><option value="1">Нормальная</option><option value="2">Сложная</option></select></label>
+      <label class="set">Графика (пресет) <select id="sQ"><option value="0">Низкое</option><option value="1">Среднее</option><option value="2">Высокое</option><option value="3">Ультра</option><option value="5">ИМБА</option><option value="4">Своё</option></select></label>
+      <label class="set">Разрешение <input type="range" id="sGfx" min="0.5" max="1.25" step="0.05" value="${S.gfx}"></label>
+      <label class="set">Тени <input type="checkbox" id="sSh" ${gfxCfg().shadow ? 'checked' : ''}></label>
+      <label class="set">Текстуры <input type="checkbox" id="sTx" ${gfxCfg().tex ? 'checked' : ''}></label>
+      <label class="set">Контраст <input type="range" id="sCon" min="0.9" max="1.3" step="0.02" value="${S.contrast || 1.06}"></label>
+      <label class="set">Насыщенность <input type="range" id="sSat" min="0.7" max="1.5" step="0.02" value="${S.sat || 1.1}"></label>
+      <label class="set">Сложность ботов <select id="sDiff"><option value="0">Лёгкая</option><option value="1">Нормальная</option><option value="2">Сложная</option><option value="3">Эксперт</option></select></label>
+      <label class="set">Новогодняя тема (снег, ёлки, шапки) <input type="checkbox" id="sWin" ${S.winter !== false ? 'checked' : ''}></label>
       <label class="set">Показывать FPS <input type="checkbox" id="sFps" ${S.fps ? 'checked' : ''}></label>
       <div class="row" style="margin-top:.6rem"><button class="btn warn" id="resetBtn">Сбросить прогресс</button></div>
     </div>`;
-    $('sGfx').value = String(S.gfx); $('sDiff').value = String(S.diff);
+    $('sQ').value = String(S.q === undefined ? 5 : S.q); $('sDiff').value = String(S.diff);
     $('sNick').onchange = e => { SAVE.d.nick = (e.target.value || 'Игрок').slice(0, 14); SAVE.save(); this.updateWallet(); };
     $('sSens').oninput = e => { S.sens = +e.target.value; SAVE.save(); };
+    $('sMus').oninput = e => { S.music = +e.target.value; SAVE.save(); MUSIC.vol(S.music); };
     $('sVol').oninput = e => { S.vol = +e.target.value; SND.setVol(S.vol); SAVE.save(); };
     $('sFov').oninput = e => { S.fov = +e.target.value; SAVE.save(); };
-    $('sGfx').onchange = e => { S.gfx = +e.target.value; SAVE.save(); R.resize(S.gfx); };
+    const custom = () => { S.q = 4; S.custom = true; $('sQ').value = '4'; SAVE.save(); applyGfx(); };
+    $('sQ').onchange = e => { S.q = +e.target.value; S.custom = S.q === 4; if (S.q !== 4) { const c = GFX_PRESETS[S.q]; S.gfx = c.scale; S.shadow = c.shadow; S.texOn = c.tex; $('sGfx').value = c.scale; $('sSh').checked = !!c.shadow; $('sTx').checked = !!c.tex; } SAVE.save(); applyGfx(); };
+    $('sGfx').onchange = e => { S.gfx = +e.target.value; custom(); };
+    $('sSh').onchange = e => { S.shadow = e.target.checked ? 1 : 0; custom(); };
+    $('sTx').onchange = e => { S.texOn = e.target.checked ? 1 : 0; custom(); };
+    $('sCon').oninput = e => { S.contrast = +e.target.value; SAVE.save(); applyGfx(); };
+    $('sSat').oninput = e => { S.sat = +e.target.value; SAVE.save(); applyGfx(); };
     $('sDiff').onchange = e => { S.diff = +e.target.value; SAVE.save(); };
+    $('sWin').onchange = e => { S.winter = e.target.checked; SAVE.save(); };
     $('sFps').onchange = e => { S.fps = e.target.checked; SAVE.save(); };
     $('resetBtn').onclick = () => { if (confirm('Удалить весь прогресс (скины, деньги, статистику)?')) { localStorage.removeItem(SAVE.key); SAVE.load(); this.updateWallet(); this.setTab('set'); } };
   },
@@ -177,19 +197,19 @@ const UI = {
     }
   },
   buildMini() {
-    const off = document.createElement('canvas'); off.width = 120; off.height = 117; const c = off.getContext('2d');
-    const col = { '#': '#2b2e35', '=': '#6f6a5f', '_': '#80868e', '.': '#a09e94', A: '#c08c82', B: '#c08c82', S: '#6f90b8', T: '#c49b58', c: '#7a5a34', C: '#6a4a2a', f: '#4a80aa', p: '#4c8a4c', 1: '#8a8070', 2: '#8a8070', 3: '#8a8070', 4: '#8a8070' };
-    for (let r = 0; r < MAP.H; r++) for (let q = 0; q < MAP.W; q++) { c.fillStyle = col[MAP.g[r][q]] || '#000'; c.fillRect(q * 3, r * 3, 3, 3); }
+    if (!MAP) return;
+    const off = document.createElement('canvas'); off.width = 120; off.height = 120; this.mk = Math.min(120 / MAP.W, 120 / MAP.H) / 2; const c = off.getContext('2d');
+    const col = { W: '#4a4a52', k: '#7a5a5a', v: '#555', a: '#999', x: '#8a8478', b: '#7a4a2a', w: '#4a80aa', h: '#55585e', '#': '#2b2e35', '=': '#6f6a5f', '_': '#80868e', '.': '#a09e94', A: '#c08c82', B: '#c08c82', S: '#6f90b8', T: '#c49b58', c: '#7a5a34', C: '#6a4a2a', f: '#4a80aa', p: '#4c8a4c', 1: '#8a8070', 2: '#8a8070', 3: '#8a8070', 4: '#8a8070' };
+    for (let r = 0; r < MAP.H; r++) for (let q = 0; q < MAP.W; q++) { c.fillStyle = col[MAP.g[r][q]] || '#000'; c.fillRect(q * this.mk * 2, r * this.mk * 2, this.mk * 2 + 0.6, this.mk * 2 + 0.6); }
     c.fillStyle = '#fff'; c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('A', MAP.siteA.cx * 1.5, MAP.siteA.cz * 1.5); c.fillText('B', MAP.siteB.cx * 1.5, MAP.siteB.cz * 1.5);
+    if (MAP.siteA) c.fillText('A', MAP.siteA.cx * this.mk, MAP.siteA.cz * this.mk); if (MAP.siteB) c.fillText('B', MAP.siteB.cx * this.mk, MAP.siteB.cz * this.mk);
     this.miniBg = off; this.miniCtx = $('mini').getContext('2d');
   },
   onMatchStart() {
     this.feed = []; $('feed').innerHTML = ''; this.show('endscr', false); this.show('pause', false); this.showBuy(GM.mode === 'bomb' && GM.phase === 'freeze');
     $('bBuy').style.display = GM.mode === 'bomb' ? 'flex' : 'none';
-    $('bFire2').classList.remove('hidden');
     INP.fire = INP.use = false; INP.mx = INP.my = 0; this.cache = {};
-    R.resize(SAVE.d.settings.gfx);
+    this.buildMini();
   },
   banner(txt, color) {
     const b = $('banner'); b.textContent = txt; b.style.color = color || '#fff'; b.style.opacity = 1;
@@ -221,7 +241,8 @@ const UI = {
     let items = '';
     if (this.buyCat === 'gear') {
       items += `<div class="card ${me.armor >= 100 ? 'own' : me.money < ARMOR_PRICE ? 'no' : ''}" data-b="armor"><div class="n">Бронежилет + каска</div><div class="price">${ARMOR_PRICE}$</div><div class="s">${me.armor >= 100 ? 'куплено' : ''}</div></div>`;
-      for (const k in GREN) { const g = GREN[k]; items += `<div class="card ${me.gren[k] >= g.max ? 'own' : me.money < g.price ? 'no' : ''}" data-g="${k}"><div class="n">${g.name}</div><div class="price">${g.price}$</div><div class="s">${me.gren[k]}/${g.max}</div></div>`; }
+      if (me.team === 'CT') items += `<div class="card ${me.kit ? 'own' : me.money < KIT_PRICE ? 'no' : ''}" data-kit="1"><div class="n">Набор сапёра</div><div class="price">${KIT_PRICE}$</div><div class="s">${me.kit ? 'куплено' : 'разминирование ×2 быстрее'}</div></div>`;
+      for (const k of GKEYS) { const g = GREN[k]; items += `<div class="card ${me.gren[k] >= g.max || gTotal(me.gren) >= GREN_TOTAL_MAX ? 'own' : me.money < g.price ? 'no' : ''}" data-g="${k}"><div class="n">${g.name}</div><div class="price">${g.price}$</div><div class="s">${me.gren[k]}/${g.max} · ${g.desc}</div></div>`; }
     } else {
       const cat = cats.find(c => c[0] === this.buyCat);
       for (const w of WLIST.filter(x => cat[2].indexOf(x.type) >= 0 && x.price > 0 || (cat[0] === 'pistol' && x.type === 'pistol'))) {
@@ -233,6 +254,7 @@ const UI = {
     b.querySelectorAll('[data-c]').forEach(e => e.onclick = () => { this.buyCat = e.dataset.c; SND.click(); this.renderBuy(); });
     b.querySelectorAll('[data-w]').forEach(e => e.onclick = () => { if (buyItem(me, 'w', e.dataset.w)) SND.beep(900); else SND.hurt(); this.renderBuy(); });
     b.querySelectorAll('[data-g]').forEach(e => e.onclick = () => { if (buyItem(me, 'gren', e.dataset.g)) SND.beep(900); else SND.hurt(); this.renderBuy(); });
+    b.querySelectorAll('[data-kit]').forEach(e => e.onclick = () => { if (buyItem(me, 'kit')) SND.beep(900); else SND.hurt(); this.renderBuy(); });
     b.querySelectorAll('[data-b]').forEach(e => e.onclick = () => { if (buyItem(me, 'armor')) SND.beep(900); else SND.hurt(); this.renderBuy(); });
     $('buyClose').onclick = () => this.show('buy', false);
   },
@@ -244,7 +266,7 @@ const UI = {
   leave() {
     GM.state = 'menu'; GM.paused = false; GM.ended = false;
     ['hud', 'pause', 'endscr', 'buy', 'board'].forEach(i => this.show(i, false));
-    this.show('menu', true); this.updateWallet(); this.setTab('play');
+    this.show('menu', true); this.updateWallet(); this.setTab('play'); MUSIC.play();
     if (document.exitPointerLock) document.exitPointerLock();
   },
   matchEnd(r) {
@@ -270,7 +292,7 @@ const UI = {
       if (b.state === 'planted') bi = '💣 C4 · ' + Math.max(0, Math.ceil(b.timer)) + ' c · точка ' + b.site;
       else if (me.hasBomb) bi = 'У вас C4 — идите на A или B';
       else if (b.state === 'dropped') bi = 'C4 выпала!';
-    } else if (GM.mode === 'tdm') bi = 'До ' + TDM_KILLS + ' убийств';
+    } else if (GM.mode === 'tdm') bi = variantHud(me);
     this.setText('bombinfo', bi);
     // здоровье
     this.setText('hpT', String(Math.max(0, Math.ceil(vp.hp)))); this.setText('arT', String(Math.ceil(vp.armor)));
@@ -291,13 +313,13 @@ const UI = {
       if (k === 'primary') { has = !!vp.slots.primary; label = has ? WEAPONS[vp.slots.primary].name : ''; }
       else if (k === 'secondary') { has = !!vp.slots.secondary; label = has ? WEAPONS[vp.slots.secondary].name : ''; }
       else if (k === 'knife') { has = true; label = 'Нож'; }
-      else if (k === 'gren') { const n = vp.gren.he + vp.gren.flash + vp.gren.smoke; has = n > 0; label = 'Гранаты'; }
+      else if (k === 'gren') { has = gTotal(vp.gren) > 0; label = 'Гранаты'; }
       else { has = vp.hasBomb; label = 'C4'; }
-      const key = k + label + has + (vp.cur === k);
+      const key = k + label + has + (vp.cur === k) + (k === 'gren' ? JSON.stringify(vp.gren) : '');
       if (sl[i].dataset.s !== key) {
         sl[i].dataset.s = key; sl[i].classList.toggle('on', vp.cur === k); sl[i].classList.toggle('off', !has);
         sl[i].style.display = (k === 'c4' && !has) ? 'none' : 'flex';
-        sl[i].firstChild.textContent = label; sl[i].lastChild.textContent = (k === 'gren' && has) ? vp.gren.he + '/' + vp.gren.flash + '/' + vp.gren.smoke : '';
+        sl[i].firstChild.textContent = label; sl[i].lastChild.textContent = (k === 'gren' && has) ? GKEYS.filter(g => vp.gren[g] > 0).map(g => GREN[g].name[0] + vp.gren[g]).join(' ') : '';
       }
     }
     // зум, прицел
@@ -311,7 +333,7 @@ const UI = {
       else if (me.team === 'CT' && b.state === 'planted' && Math.hypot(me.x - b.x, me.z - b.z) < 2 && Math.abs(me.y - b.y) < 1.6) um = 'defuse';
     }
     $('bUse').classList.toggle('hidden', !um);
-    if (um) { this.setText('useLbl', um === 'plant' ? 'УСТАНОВИТЬ C4' : 'РАЗМИНИРОВАТЬ'); $('useProg').style.width = (um === 'plant' ? me.plantP / PLANT_TIME : me.defP / DEFUSE_TIME) * 100 + '%'; }
+    if (um) { this.setText('useLbl', um === 'plant' ? 'УСТАНОВИТЬ C4' : 'РАЗМИНИРОВАТЬ'); $('useProg').style.width = (um === 'plant' ? me.plantP / PLANT_TIME : me.defP / (me.kit ? DEFUSE_TIME * 0.5 : DEFUSE_TIME)) * 100 + '%'; }
     else if (INP.use && !(me.team === 'T' && me.hasBomb)) INP.use = false;
     // эффекты экрана
     this.dmgT = Math.max(0, this.dmgT - dt * 1.2);
@@ -330,7 +352,7 @@ const UI = {
   },
   mini() {
     const c = this.miniCtx, me = GM.me; c.drawImage(this.miniBg, 0, 0);
-    const K = 1.5;
+    const K = this.mk;
     for (const p of GM.players) {
       if (!p.alive || (p.team !== me.team && p !== me)) continue;
       if (p === me) {
@@ -393,10 +415,10 @@ const UI = {
       el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     };
     hold('bFire', () => INP.fire = true, () => INP.fire = false, true);
-    hold('bFire2', () => INP.fire = true, () => INP.fire = false, true);
     hold('bJump', () => INP.jumpP = true);
     hold('bCrouch', () => INP.crouchP = true);
     hold('bReload', () => INP.reloadP = true);
+    hold('bInsp', () => { const m = GM.me; if (m && m.alive && !m.reloading && !(m.inspT > 0) && m.cur !== 'gren' && m.cur !== 'c4') m.inspT = 2.4; });
     hold('bScope', () => INP.scopeP = true);
     hold('bUse', () => INP.use = true, () => INP.use = false);
     hold('bBuy', () => { if (GM.mode === 'bomb' && GM.me.alive) { const v = $('buy').classList.contains('hidden'); if (v && !(GM.phase === 'freeze' || GM.phaseT > ROUND_TIME - 15)) { this.banner('Покупка закрыта', '#ff6a5a'); return; } this.showBuy(v); } });
@@ -409,6 +431,7 @@ const UI = {
       if (e.code === 'Space') INP.jumpP = true;
       else if (e.code === 'KeyC' || e.code === 'ControlLeft') INP.crouchP = true;
       else if (e.code === 'KeyR') INP.reloadP = true;
+      else if (e.code === 'KeyF') { const m = GM.me; if (m && m.alive && !m.reloading && !(m.inspT > 0)) m.inspT = 2.4; }
       else if (e.code === 'KeyE') INP.use = true;
       else if (e.code === 'Digit1') INP.slotP = 'primary'; else if (e.code === 'Digit2') INP.slotP = 'secondary';
       else if (e.code === 'Digit3') INP.slotP = 'knife'; else if (e.code === 'Digit4' || e.code === 'KeyG') INP.slotP = 'gren'; else if (e.code === 'Digit5') INP.slotP = 'c4';
@@ -451,12 +474,38 @@ function mainLoop(ts) {
 }
 window.addEventListener('load', () => {
   try {
-    SAVE.load(); R.init($('gl')); R.resize(SAVE.d.settings.gfx); initWorld(); SND.setVol(SAVE.d.settings.vol);
+    SAVE.load(); R.init($('gl'), gfxCfg().aa); applyGfx(); SND.setVol(SAVE.d.settings.vol);
     UI.init();
-    $('loading').classList.add('hidden'); UI.show('menu', true);
+    $('loading').classList.add('hidden'); UI.show('menu', true); MUSIC.play();
     requestAnimationFrame(mainLoop);
   } catch (e) {
     $('loading').innerHTML = 'Ошибка запуска:<br>' + esc(e.message || e);
   }
 });
 window.addEventListener('error', e => { const l = $('loading'); if (l && !l.classList.contains('hidden')) l.innerHTML = 'Ошибка: ' + esc(e.message); });
+
+// ---- снег в меню (1.1) ----
+(function () {
+  const cv = document.getElementById('snow2d'); if (!cv) return;
+  const cx = cv.getContext('2d'); let fl = [];
+  function rs() { cv.width = cv.clientWidth || innerWidth; cv.height = cv.clientHeight || innerHeight; }
+  addEventListener('resize', rs);
+  function tick() {
+    requestAnimationFrame(tick);
+    const m = document.getElementById('menu'); if (!m || m.classList.contains('hidden')) return;
+    if (cv.width !== (cv.clientWidth || innerWidth)) rs();
+    const W = cv.width, H = cv.height; while (fl.length < 90) fl.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, v: 25 + Math.random() * 45, p: Math.random() * 6 });
+    cx.clearRect(0, 0, W, H); cx.fillStyle = 'rgba(255,255,255,.85)';
+    for (const f of fl) { f.y += f.v * 0.016; f.p += 0.02; f.x += Math.sin(f.p) * 0.4; if (f.y > H) { f.y = -4; f.x = Math.random() * W; } cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.3); cx.fill(); }
+  }
+  tick();
+})();
+
+// ---- новогодний подарок за обновление 1.1 ----
+setTimeout(() => {
+  if (!SAVE.d || SAVE.d.gift11 !== 1) return;
+  SAVE.d.gift11 = 2; SAVE.save();
+  const o = document.createElement('div'); o.className = 'overlay';
+  o.innerHTML = '<div style="font-size:3rem">🎄🎁</div><h2 style="margin:0">Обновление 1.1 — Новогоднее!</h2><div style="text-align:center;max-width:30rem;line-height:1.5">Подарок: <b style="color:#ffd23a">+1500 G</b> на кейсы.<br>Новое: оружие и новогодние скины, кейс «Новогодний подарок», режимы «Гонка вооружений», «Снежный бой» и «Дуэль», снегопад, ёлки и шапки, осмотр оружия (кнопка 🔍 или F), эксперты-боты.</div><button class="btn ok" id="giftOk">Ура!</button>';
+  document.body.appendChild(o); o.querySelector('#giftOk').onclick = () => { o.remove(); if (window.UI && UI.updateWallet) UI.updateWallet(); };
+}, 2500);

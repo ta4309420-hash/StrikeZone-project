@@ -1,13 +1,8 @@
 'use strict';
 // ===== Боты =====
-const HOLDS = {
-  A: [[25, 0, 29], [21, 0, 27], [17, 0, 20], [24, 0, 18]],
-  B: [[59, 0, 27], [67, 0, 31], [66, 0, 22], [62, 0, 20]],
-  M: [[40, 0, 34], [34, 0, 44], [50, 0, 40], [44, 0, 30]]
-};
 function randNode() {
   const n = MAP.nodes; for (let i = 0; i < 20; i++) { const k = n[Math.floor(Math.random() * n.length)]; if (k.y < 0.5) return [k.x, k.y, k.z]; }
-  return [40, 0, 40];
+  return [MAP.W, 0, MAP.H];
 }
 function perceive(p, D) {
   const ai = p.ai; let best = null, bd = 1e9;
@@ -21,8 +16,21 @@ function perceive(p, D) {
     if (dot < 0.3 && d > 6) continue;
     if (d < bd && visible(p, e)) { bd = d; best = e; }
   }
+  // слышим бегущих врагов (шаги)
+  if (!best && !(ai.heardT > 0)) {
+    for (const e of GM.players) {
+      if (!e.alive || e.team === p.team) continue;
+      const sp = Math.hypot(e.vx || 0, e.vz || 0), d = Math.hypot(e.x - p.x, e.z - p.z);
+      if (sp > 3.4 && !e.crouch && d < 20 && Math.abs(e.y - p.y) < 3.5 && Math.random() < 0.5) { ai.heard = [e.x, e.y, e.z]; ai.heardT = 3; break; }
+    }
+  }
   if (best) {
     if (ai.target !== best) {
+      // «колл-аут»: сообщаем напарникам, где враг
+      for (const m of GM.players) {
+        if (m === p || !m.ai || !m.alive || m.team !== p.team || m.ai.seen) continue;
+        if (Math.hypot(m.x - p.x, m.z - p.z) < 40 && Math.random() < 0.7) { m.ai.heard = [best.x, best.y, best.z]; m.ai.heardT = 4; if (!m.ai.target) { m.ai.last = [best.x, best.y, best.z]; m.ai.lostT = 0; } }
+      }
       ai.target = best; ai.reactT = D.react * rand(0.7, 1.3); ai.aimHead = Math.random() < 0.3;
       const w = curW(p); if (w && w.type === 'sniper') ai.reactT += 0.35;
     }
@@ -88,11 +96,11 @@ function botChooseGoal(p) {
   if (!ai.site) { const k = p.idx % 3; ai.site = k === 0 ? 'A' : k === 1 ? 'B' : 'M'; }
   ai.role = 'hold';
   if (ai.last && ai.lostT < 4 && Math.hypot(ai.last[0] - p.x, ai.last[2] - p.z) < 22) return ai.last;
-  const hs = HOLDS[ai.site]; const h = hs[Math.floor(Math.random() * hs.length)];
+  const hs = (MAP.holds[ai.site] && MAP.holds[ai.site].length) ? MAP.holds[ai.site] : MAP.holds.M; const h = hs[Math.floor(Math.random() * hs.length)];
   return [h[0] + rand(-1.5, 1.5), 0, h[2] + rand(-1.5, 1.5)];
 }
 function botUpdate(p, dt) {
-  const ai = p.ai, D = DIFF[SAVE.d.settings.diff | 0];
+  const ai = p.ai, D = DIFF[Math.min(3, (SAVE.d.settings.diff | 0) + (GM.variant === 'duel' ? 1 : 0))];
   ai.percT -= dt; ai.heardT -= dt; ai.reactT -= dt; ai.strafeT -= dt; ai.repathT -= dt; ai.idleT -= dt; ai.gT -= dt;
   const frozen = GM.phase === 'freeze' || GM.ended;
   if (frozen) { stepBody(p, dt, 0, 0, 0, false); return; }
@@ -101,6 +109,7 @@ function botUpdate(p, dt) {
   if (ai.target && (!ai.target.alive || ai.lostT > 3)) ai.target = null;
   botWeapon(p);
   const w = curW(p);
+  if (ai.hitT > 0) { ai.hitT -= dt; if (!ai.seen && ai.hitFrom) { const wy = Math.atan2(ai.hitFrom[0] - p.x, ai.hitFrom[1] - p.z); p.yaw += clamp(angDiff(p.yaw, wy), -9 * dt, 9 * dt); } }
   let wx = 0, wz = 0, sp = 1, jump = false, wantCrouch = false, advance = false;
   p.useHold = false;
 
@@ -128,18 +137,35 @@ function botUpdate(p, dt) {
     }
     // гранаты
     if (ai.gT <= 0 && hd > 10 && hd < 28 && p.gren.he > 0 && Math.random() < 0.012) { botThrow(p, t.x, t.z, 'he'); ai.gT = 8; }
+    if (ai.gT <= 0 && hd > 8 && hd < 26 && p.gren.molotov > 0 && Math.random() < 0.01) { botThrow(p, t.x, t.z, 'molotov'); ai.gT = 8; }
+    if (ai.gT <= 0 && hd > 8 && hd < 24 && p.gren.flash > 0 && Math.random() < 0.008) { botThrow(p, t.x, t.z, 'flash'); ai.gT = 6; }
     // движение
     if (w && w.type === 'sniper' && hd > 15) { wantCrouch = Math.random() < 0.02 ? !p.crouch : p.crouch; sp = 0; }
     else if (hd > 24) {
       advance = true;
       if (!ai.goal || Math.hypot(ai.goal[0] - t.x, ai.goal[2] - t.z) > 6) { ai.goal = [t.x, t.y, t.z]; ai.path = null; ai.repathT = 0; ai.goalT = 6; ai.waitSet = false; }
     } else {
-      if (ai.strafeT <= 0) { ai.strafeT = rand(0.35, 1.0); ai.strafeD = [-1, -1, 0, 1, 1][Math.floor(Math.random() * 5)]; }
+      if (ai.strafeT <= 0) { ai.strafeT = rand(0.3, 0.9); ai.strafeD = [-1, -1, 0, 1, 1][Math.floor(Math.random() * 5)]; if (D.acc > 1.2 && Math.random() < 0.45) ai.strafeD = 0; }
       const r = rgt(p.yaw); wx = r[0] * ai.strafeD; wz = r[2] * ai.strafeD; sp = 0.62;
+      // контр-стрейф: перед очередью останавливаемся, на дальней дистанции приседаем
+      if (ai.strafeD === 0 && hd > 12 && w && w.type !== 'knife') wantCrouch = Math.random() < 0.7 ? true : p.crouch;
+      if (hd < 9 && w && (w.type === 'smg' || w.type === 'shotgun') && Math.random() < 0.012) jump = true;
+      if (p.hp < 35 && hd > 7 && w && w.type !== 'sniper') { const f = fwdv(p.yaw); wx -= f[0] * 0.9; wz -= f[2] * 0.9; }
       if (hd < 3.5) { const f = fwdv(p.yaw); wx -= f[0] * 0.8; wz -= f[2] * 0.8; }
       else if (hd > 14 && w && w.range < 40) { const f = fwdv(p.yaw); wx += f[0] * 0.6; wz += f[2] * 0.6; }
     }
     if (p.plantP > 0) p.plantP = 0;
+  }
+  // тактика: флешка в последнюю известную позицию врага перед штурмом, дым на сайте перед закладкой
+  if (!(ai.target && ai.seen) && ai.gT <= 0 && GM.mode && GM.phase === 'live') {
+    if (ai.last && ai.lostT < 5 && p.gren.flash > 0 && Math.random() < 0.02) {
+      const d = Math.hypot(ai.last[0] - p.x, ai.last[2] - p.z);
+      if (d > 9 && d < 24) { botThrow(p, ai.last[0], ai.last[2], 'flash'); ai.gT = 7; }
+    }
+    if (GM.mode === 'bomb' && p.team === 'T' && ai.role === 'plant' && ai.site && p.gren.smoke > 0 && Math.random() < 0.02) {
+      const d = Math.hypot(ai.site.cx - p.x, ai.site.cz - p.z);
+      if (d > 9 && d < 22) { botThrow(p, ai.site.cx + rand(-3, 3), ai.site.cz + rand(-3, 3), 'smoke'); ai.gT = 9; }
+    }
   }
   if (!(ai.target && ai.seen && ai.target.alive) || advance) {
     // ---- навигация ----

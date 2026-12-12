@@ -53,3 +53,12 @@ public class MainActivity extends BridgeActivity {
 }
 ''' % pkg)
 print('patched', path)
+
+# версия приложения 1.1
+import os
+gp = 'android/app/build.gradle'
+if os.path.exists(gp):
+    g = open(gp, encoding='utf8').read()
+    g = re.sub(r'versionCode\s+\d+', 'versionCode 11', g)
+    g = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.1"', g)
+    open(gp, 'w', encoding='utf8').write(g)

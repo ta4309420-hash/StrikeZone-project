@@ -17,6 +17,11 @@ button{font:inherit;color:#fff;border:0;cursor:pointer;touch-action:manipulation
 .screen{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;padding:max(.6rem,env(safe-area-inset-top)) max(.9rem,env(safe-area-inset-right)) .6rem max(.9rem,env(safe-area-inset-left))}
 #menu{background:linear-gradient(90deg,rgba(5,6,10,.15),rgba(5,6,10,.78) 55%)}
 .mbar{display:flex;align-items:center;gap:.8rem;margin-bottom:.5rem}
+.ver{font-size:.7rem;letter-spacing:.05em;color:#fff;background:#d6283a;border-radius:.6rem;padding:.1rem .45rem;margin-left:.3rem;vertical-align:middle;text-shadow:none}
+#garland{position:absolute;left:0;right:0;top:0;height:.55rem;z-index:3;pointer-events:none;background:repeating-linear-gradient(90deg,#ff3b3b 0 .7rem,#3bff6a .7rem 1.4rem,#ffd23a 1.4rem 2.1rem,#4aa8ff 2.1rem 2.8rem);opacity:.9;animation:glow 1.2s steps(2) infinite;box-shadow:0 0 .6rem rgba(255,220,120,.6)}
+@keyframes glow{0%{filter:brightness(1.25)}50%{filter:brightness(.6) hue-rotate(60deg)}}
+#snow2d{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#bInsp{right:6.4rem;bottom:12.6rem;width:2.6rem;height:2.6rem;font-size:1.1rem}
 .logo{font-weight:900;font-size:1.25rem;letter-spacing:.12em;color:#ff9d1a;text-shadow:0 0 12px rgba(255,157,26,.5)}
 .tabs{display:flex;gap:.3rem;flex:1}
 .tabs button{background:rgba(255,255,255,.08);padding:.45rem .9rem;border-radius:.4rem;font-weight:700}
@@ -27,11 +32,16 @@ button{font:inherit;color:#fff;border:0;cursor:pointer;touch-action:manipulation
 .panel{background:rgba(12,14,20,.82);border:1px solid #2b2f3a;border-radius:.6rem;padding:.7rem;overflow:auto}
 .col{display:flex;flex-direction:column;gap:.5rem}
 .grow{flex:1;min-width:0}
-.modes{display:flex;gap:.6rem}
-.mode{flex:1;border:2px solid #333;border-radius:.6rem;padding:.7rem;background:rgba(255,255,255,.04);cursor:pointer}
+.modes{display:flex;gap:.35rem;flex-wrap:wrap}
+.mdesc{font-size:.78rem;opacity:.8;min-height:2.2rem}
+.mode{flex:1 1 auto;text-align:center;border:2px solid #333;border-radius:.6rem;padding:.4rem .6rem;background:rgba(255,255,255,.04);cursor:pointer;white-space:nowrap}
 .mode.on{border-color:#ff9d1a;background:rgba(255,157,26,.12)}
-.mode h3{margin:0 0 .3rem;font-size:1.15rem}
+.mode h3{margin:0;font-size:.95rem}
 .mode p{margin:0;opacity:.75;font-size:.85rem;line-height:1.3}
+.maps{display:flex;gap:.4rem;flex-wrap:wrap}
+.maps button{flex:1;min-width:6.5rem;padding:.5rem .4rem;border-radius:.4rem;background:rgba(255,255,255,.08);font-weight:700;font-size:.85rem}
+.maps button.on{background:#3a9a5a}
+.mapdesc{opacity:.7;font-size:.8rem;margin-top:.1rem}
 .sides{display:flex;gap:.4rem}
 .sides button{flex:1;padding:.55rem;border-radius:.4rem;background:rgba(255,255,255,.08);font-weight:700}
 .sides button.on{background:#2d7fe0}
@@ -75,7 +85,6 @@ select,input[type=text]{background:#1b1f28;color:#fff;border:1px solid #3a3f4c;b
 .cbtn{position:absolute;border-radius:50%;background:rgba(20,24,32,.55);border:2px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;font-weight:800;pointer-events:auto!important;touch-action:none;font-size:.8rem;text-align:center;line-height:1.05}
 .cbtn.act{background:rgba(255,157,26,.55)}
 #bFire{right:max(1.2rem,env(safe-area-inset-right));bottom:2.2rem;width:5.6rem;height:5.6rem;border-color:#ff7a2a;font-size:1rem}
-#bFire2{left:41%;bottom:35%;width:3.6rem;height:3.6rem;border-color:#ff7a2a}
 #bJump{right:7.9rem;bottom:1.2rem;width:3.7rem;height:3.7rem}
 #bCrouch{right:8.3rem;bottom:5.4rem;width:3.1rem;height:3.1rem}
 #bReload{right:1.4rem;bottom:8.6rem;width:3.2rem;height:3.2rem}
@@ -149,8 +158,9 @@ select,input[type=text]{background:#1b1f28;color:#fff;border:1px solid #3a3f4c;b
 
 <!-- ГЛАВНОЕ МЕНЮ -->
 <div id="menu" class="screen hidden">
+  <div id="garland"></div><canvas id="snow2d"></canvas>
   <div class="mbar">
-    <div class="logo">STRIKE ZONE</div>
+    <div class="logo">STRIKE ZONE <span class="ver">1.1 🎄</span></div>
     <div class="tabs" id="mtabs">
       <button data-tab="play" class="on">Играть</button>
       <button data-tab="inv">Инвентарь</button>
@@ -187,10 +197,10 @@ select,input[type=text]{background:#1b1f28;color:#fff;border:1px solid #3a3f4c;b
   <div id="joyzone"><div id="joybase"><div id="joyknob"></div></div></div>
   <div id="slots"></div>
   <div class="cbtn" id="bFire">ОГОНЬ</div>
-  <div class="cbtn" id="bFire2">🔥</div>
   <div class="cbtn" id="bJump">ПРЫЖОК</div>
   <div class="cbtn" id="bCrouch">СЕСТЬ</div>
   <div class="cbtn" id="bReload">R</div>
+  <div class="cbtn" id="bInsp">🔍</div>
   <div class="cbtn" id="bScope">ЗУМ</div>
   <div class="cbtn hidden" id="bUse"><span id="useLbl">C4</span><div id="useProg"></div></div>
   <div id="hudBtns" style="display:flex;gap:.3rem">
@@ -211,7 +221,10 @@ select,input[type=text]{background:#1b1f28;color:#fff;border:1px solid #3a3f4c;b
 <div id="overlay" class="overlay hidden"></div>
 
 <script src="js/gl.js"></script>
+<script src="js/textures.js"></script>
 <script src="js/map.js"></script>
+<script src="js/traced.js"></script>
+<script src="js/maps.js"></script>
 <script src="js/weapons.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
